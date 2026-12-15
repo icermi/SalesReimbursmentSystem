@@ -19,11 +19,7 @@ const MIME_BY_EXT: Record<string, string> = {
 };
 
 function getLocalStorageDir(): string {
-  const uploadDir = serverEnv.uploadDir || path.join(process.cwd(), 'uploads');
-  if (!fs.existsSync(/*turbopackIgnore: true*/ uploadDir)) {
-    fs.mkdirSync(/*turbopackIgnore: true*/ uploadDir, { recursive: true });
-  }
-  return uploadDir;
+  return serverEnv.uploadDir || path.join(process.cwd(), 'uploads');
 }
 
 const MAX_UPLOAD_SIZE_BYTES = 10 * 1024 * 1024;
@@ -173,6 +169,7 @@ export async function uploadToSupabase(request: Request): Promise<Response> {
 
     const saveLocally = async (): Promise<Response> => {
       const uploadDir = getLocalStorageDir();
+      fs.mkdirSync(/*turbopackIgnore: true*/ uploadDir, { recursive: true });
       const buffer = Buffer.from(await file.arrayBuffer());
       fs.writeFileSync(/*turbopackIgnore: true*/ path.join(/*turbopackIgnore: true*/ uploadDir, filename), buffer);
       return json({ url: `/uploads/${filename}` });

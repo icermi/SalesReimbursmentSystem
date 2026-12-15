@@ -1,4 +1,6 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { dispatchTestRequest } from './testRouter';
 import { GET as apiHealth } from '../src/app/api/health/route';
 import { GET as cron } from '../src/app/api/cron/hourly/route';
@@ -128,6 +130,47 @@ describe('Next.js Route Handler boundary', () => {
     expect(body).toHaveProperty('outbox');
     expect(Array.isArray(body.outbox)).toBe(true);
     expect(body.me.id).toBe('u1');
+  });
+
+  it('previews a private receipt when the local uploads directory cannot be created', async () => {
+    const receiptUrl = '/uploads/remote-receipt.pdf';
+    const claim = await callApi('/api/claims', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-User-Id': 'u1' },
+      body: JSON.stringify({
+        claim_type: 'Transport Reimbursement',
+        total_amount: 100,
+        expense_category: 'Taxi / Rideshare',
+        receipt_url: receiptUrl,
+        expense_date: new Date().toISOString().split('T')[0],
+      }),
+    });
+    expect(claim.status).toBe(200);
+
+    // A regular file cannot be a parent directory, even on a writable test machine.
+    vi.stubEnv('UPLOAD_DIR', path.join(fileURLToPath(import.meta.url), 'uploads'));
+    vi.stubEnv('SUPABASE_URL', 'https://storage.test');
+    vi.stubEnv('SUPABASE_STORAGE_BUCKET', 'receipts');
+    vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'test-key');
+    const fetchObject = vi.fn().mockResolvedValue(new Response('%PDF-1.7', {
+      headers: { 'Content-Type': 'application/pdf' },
+    }));
+    vi.stubGlobal('fetch', fetchObject);
+    try {
+      const response = await download(new Request(`http://route-handler.test${receiptUrl}?uid=u1`), {
+        params: Promise.resolve({ filename: 'remote-receipt.pdf' }),
+      });
+      expect(response.status).toBe(200);
+      expect(response.headers.get('content-type')).toBe('application/pdf');
+      expect(await response.text()).toBe('%PDF-1.7');
+      expect(fetchObject).toHaveBeenCalledWith(
+        'https://storage.test/storage/v1/object/authenticated/receipts/remote-receipt.pdf',
+        expect.objectContaining({ headers: expect.objectContaining({ Authorization: 'Bearer test-key' }) }),
+      );
+    } finally {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    }
   });
 
   it('delivers claim submission notifications to requestor and approver in workspace outbox', async () => {
