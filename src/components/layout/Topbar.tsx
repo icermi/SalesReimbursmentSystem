@@ -315,9 +315,9 @@ export function Topbar({ onMenuClick, isSidebarOpen, isCollapsed = false }: Topb
         isOpen={showSignOutConfirm}
         onClose={handleCancelSignOut}
         onConfirm={handleConfirmSignOut}
-        title="Sign out?"
-        confirmLabel="Sign out"
-        cancelLabel="Cancel"
+        title="Are you sure you want to log out?"
+        confirmLabel="Yes, sign out"
+        cancelLabel="No"
         variant="error"
         closeOnBackdrop={false}
         closeOnEscape
