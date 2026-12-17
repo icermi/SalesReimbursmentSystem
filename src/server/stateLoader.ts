@@ -7,7 +7,7 @@ import {
   loadMasterDataTable,
   loadSystemSettingsFromDb,
 } from '../lib/db/referenceDataRepo';
-import { isDbConfigured, loadUserHistoryFromDb, loadUsersFromDb } from '../lib/db/usersRepo';
+import { isDbConfigured, loadUserHistoryFromDb, loadUsersFromDb, syncUsersToDb } from '../lib/db/usersRepo';
 import {
   loadDelegationHistoryFromDb,
   loadDelegationsFromDb,
@@ -107,7 +107,13 @@ export async function hydrateServerlessState(
         profile === 'full' ? loadSupportRequestsFromDb() : Promise.resolve({ requests: [], messages: [] }),
       ]);
 
-      if (users.length > 0) state.users = users;
+      if (users.length > 0) {
+        state.users = users;
+      } else if (config.demoMode && config.autoSeed && state.users.length > 0) {
+        // Demo requestor/approver IDs are foreign keys on claims and MOMs.
+        // Persist the in-memory demo users before the first demo claim is saved.
+        await syncUsersToDb(state.users);
+      }
       state.moms = core.moms;
       state.claims = core.claims;
       state.expenses = core.expenses;
